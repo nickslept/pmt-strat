@@ -1,0 +1,110 @@
+"""Download pmdata.dev books and build pm_book_events (pmdata where available, Predexon otherwise).
+
+uv run python scripts/load_pmdata.py --start 2026-09-22 --end 2026-12-07 [--no-download]
+
+1. Downloads every released UTC day in range (>= 21 days old) not already cached in data/raw/pmdata/.
+2. Converts to PM_BOOK_EVENTS (Yes book + mirrored No book), split by ET date -> table pm_book_pmdata.
+3. Assembles pm_book_events per ET date: pmdata if its UTC day covering the session (09:30-16:00 ET falls inside
+   one UTC day) is present, else the Predexon snapshots (table pm_book_events_predexon).
+   Writes data/reports/book_sources.csv (date, source, rows, max gap between updates in the session, minutes).
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+from datetime import date, timedelta
+
+import httpx
+import polars as pl
+
+from pmedge.config import load_settings, secret
+from pmedge.data.pmdata import RELEASE_LAG_DAYS, download, et_partitions, raw_path, to_book_events
+from pmedge.store.io import read_days, table_path, write_day
+from pmedge.timeutil import NS, is_trading_day, parse_date, session_times
+
+log = logging.getLogger("load_pmdata")
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--start", default="2026-09-22")
+    ap.add_argument("--end", default="2026-12-07")
+    ap.add_argument("--no-download", action="store_true")
+    a = ap.parse_args()
+    cfg = load_settings()
+    root = cfg.data.root_path
+    start, end = parse_date(a.start), parse_date(a.end)
+    utc_days = [start + timedelta(days=i) for i in range((end - start).days + 2)]
+    released = date.today() - timedelta(days=RELEASE_LAG_DAYS)
+
+    if not a.no_download:
+        key = secret("PMDATA_API_KEY")
+        n_new = 0
+        with httpx.Client(timeout=120) as client:
+            for d in utc_days:
+                if raw_path(root, d).exists() or d > released:
+                    continue
+                if download(root, d, cfg.market.pmdata_slug, key, client):
+                    n_new += 1
+                    log.info("downloaded %s", d)
+        log.info("downloads this run: %d", n_new)
+
+    # convert all cached UTC files, partition by ET date
+    have = [d for d in utc_days if raw_path(root, d).exists()]
+    frames = [
+        to_book_events(pl.read_parquet(raw_path(root, d)), cfg.market.yes_token, cfg.market.no_token)
+        for d in have
+    ]
+    if frames:
+        for d, part in et_partitions(pl.concat(frames)).items():
+            write_day(root, "pm_book_pmdata", d, part)
+    have_set = set(have)
+
+    rows = []
+    d = start
+    while d <= end:
+        src = None
+        if is_trading_day(d) and d in have_set:
+            src = "pmdata"
+        elif table_path(root, "pm_book_events_predexon", d).exists():
+            src = "predexon"
+        elif table_path(root, "pm_book_pmdata", d).exists():
+            src = "pmdata_partial"  # weekend/evening rows only
+        if src:
+            table = "pm_book_events_predexon" if src == "predexon" else "pm_book_pmdata"
+            ev = read_days(root, table, [d])
+            write_day(root, "pm_book_events", d, ev)
+            gap = None
+            if is_trading_day(d) and len(ev):
+                s = session_times(d)
+                ts = ev.filter(pl.col("ts_recv").is_between(s.open_ns, s.close_ns))["ts_recv"].unique().sort()
+                edges = pl.concat([pl.Series([s.open_ns]), ts, pl.Series([s.close_ns])])
+                gap = round(float(edges.diff().max()) / NS / 60, 1)
+            rows.append(
+                {
+                    "date": d.isoformat(),
+                    "trading_day": is_trading_day(d),
+                    "source": src,
+                    "rows": len(ev),
+                    "max_session_gap_min": gap,
+                }
+            )
+        d += timedelta(days=1)
+    rep = pl.DataFrame(rows)
+    (root / "reports").mkdir(parents=True, exist_ok=True)
+    rep.write_csv(root / "reports" / "book_sources.csv")
+    td = rep.filter(pl.col("trading_day"))
+    print(
+        td.group_by("source").agg(
+            pl.len().alias("trading_days"),
+            pl.col("date").min().alias("first"),
+            pl.col("date").max().alias("last"),
+            pl.col("max_session_gap_min").median().alias("median_max_gap_min"),
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()

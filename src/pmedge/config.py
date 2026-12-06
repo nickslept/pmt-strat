@@ -23,6 +23,7 @@ class MarketCfg(_Strict):
     yes_token: str
     no_token: str
     opened: str
+    pmdata_slug: str = "ai-bubble-burst-by-june-30-2027"
 
 
 class DataCfg(_Strict):

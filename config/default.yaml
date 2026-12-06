@@ -1,5 +1,6 @@
 # Every tunable setting. Times are US/Eastern wall-clock; code works in UTC ns.
-# Deadline build (Tue Dec 8): 1-minute decision grid on Predexon trade-triggered books.
+# Deadline build (Tue Dec 8): 1-minute decision grid. Order book history: pmdata.dev (every change, Yes
+# book; the No book is its mirror). Predexon trade-triggered snapshots fill days pmdata has not released yet.
 
 market:
   name: "AI bubble burst by June 30, 2027?"
@@ -7,6 +8,7 @@ market:
   yes_token: "54930692724987225021792924039023958542270805785463374293701614625470107640058"
   no_token: "71936550841475053029940117015615180678146539642252616248912784448487992809353"
   opened: "2026-09-22"
+  pmdata_slug: "ai-bubble-burst-by-june-30-2027"
 
 data:
   root: "data"
