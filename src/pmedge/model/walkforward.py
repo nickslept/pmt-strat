@@ -104,8 +104,8 @@ def run_walkforward(
             xca, yca = _xy(ca, cols)
             cal = Calibrator().fit(predict(model, xca) if len(xca) else np.array([]), yca)
             xte, yte = _xy(te, cols)
-            p_raw = predict(model, xte)
-            p_cal = cal.transform(p_raw)
+            p_raw = predict(model, xte).astype(np.float64)
+            p_cal = cal.transform(p_raw).astype(np.float64)
             model_id = f"{fold.fold_id}_{outcome}"
             preds.append(
                 pl.DataFrame(
