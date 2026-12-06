@@ -112,6 +112,13 @@ def main() -> None:
         wres["book_age"] = {"all": m_all, "fresh_only": m_fresh}
         age_cols[f"w{w} all books"] = m_all
         age_cols[f"w{w} books <= {old // 60} min"] = m_fresh
+        # Oracle: perfect foresight of the label on the same test days. An upper bound on what any model
+        # could earn under these trading rules, given the books we have.
+        oracle = preds.with_columns(pl.col("label").cast(pl.Float64).alias("p_cal"))
+        ro = run_backtest(wcfg, oracle, root)
+        save_run(ro, wcfg, wdir / "bt_oracle")
+        wres["oracle"] = compute(ro.trade_log, ro.equity_daily, bankroll)
+        age_cols[f"w{w} oracle (perfect labels)"] = wres["oracle"]
         pm = prediction_metrics(preds, thr)
         wres["predictions"] = pm
         pred_sections.append((w, pm))
@@ -128,6 +135,11 @@ def main() -> None:
         run, cfg, days, labels, main_cols, fill_cols, age_cols, pred_sections, fold_sections, results, root
     )
     print(f"report: {run / 'report.md'}")
+
+
+def _auc_s(m: dict) -> str:
+    a = m.get("auc_pooled")
+    return "n/a" if a is None or a != a else f"{a:.3f}"
 
 
 def df_to_md(df: pl.DataFrame) -> str:

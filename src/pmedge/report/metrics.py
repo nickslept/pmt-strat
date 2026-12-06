@@ -102,7 +102,16 @@ def prediction_metrics(preds: pl.DataFrame, threshold: float) -> dict:
             "base_rate": float(y.mean()),
             "brier": float(np.mean((p - y) ** 2)),
             "brier_base_rate": float(np.mean((y.mean() - y) ** 2)),
+            "auc_pooled": _auc(p, y),
             "n_above_threshold": int(sel.sum()),
             "precision_at_threshold": float(y[sel].mean()) if sel.any() else float("nan"),
         }
     return out
+
+
+def _auc(p: np.ndarray, y: np.ndarray) -> float:
+    if len(np.unique(y)) < 2:
+        return float("nan")
+    from sklearn.metrics import roc_auc_score
+
+    return float(roc_auc_score(y, p))
