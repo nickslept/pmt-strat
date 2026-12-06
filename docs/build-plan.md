@@ -3,6 +3,9 @@
 This tab turns the design into work a lead agent (Opus 5.5) can split across subagents. The Design tab is the source of truth for every trading and modeling decision; this tab says how to build it.
 ## Deadline plan: due Tuesday night, Dec 8
 The build switches to a backtest on historical data: Polymarket order books from Predexon and Alpaca's historical IEX quotes, whose midpoint is the same price the live system will see. The live recorder runs Monday to check that Predexon's books match live ones, and it becomes the data source from then on. Where this section and the sections below disagree, this section wins.
+
+**Order book source (decided Dec 6):** pmdata.dev replaces Predexon for order book history; the June 30, 2027 market stays the only market. pmdata records every book change (Yes book; No is its mirror, checked against 249 Predexon snapshots). Each UTC day is released 21 days later, so Predexon fills the latest three weeks. Load with `scripts/load_pmdata.py`; per-day sources in `data/reports/book_sources.csv`.
+
 ### Historical data available
 Data
 Source
