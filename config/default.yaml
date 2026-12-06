@@ -41,7 +41,7 @@ session:
   # distance before the close: 12:30 and 12:50.
 
 trading:
-  profit_per_share: 0.03
+  profit_per_share: 0.01        # Nick, Dec 6: 1 cent a share after fees (was 0.03)
   stop_distance: 0.06
   entry_threshold: 0.60
   kelly_fraction: 0.25
