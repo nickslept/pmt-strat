@@ -10,7 +10,7 @@ Rule: every minute 09:30 to 15:30, buy 50 shares of Yes if predicted move minus 
 
 - **No predictive power.** Pooled out-of-sample correlation of predicted vs actual move is between -0.07 and +0.04 for every horizon and window, and R2 vs "no move" is negative everywhere (raw -0.2 to -3.1, calibrated about -0.03 to -0.25). Sign hit rates are 38-53%, i.e. a coin flip. Training on targets clipped at 2c (`report_clip2c.md`) changes nothing.
 - **The moves are too small for the cost.** In 87-94% of minutes the Yes midpoint does not move at all over the horizon; the mean absolute move is 0.09c (15 min) to 0.26c (60 min), while a round trip costs about 3-5c (spread plus taker fees). Only 0.6-2% of minutes see a move of 3c or more.
-- **Backtest: losses when it trades.** Most configurations never clear the cost and make no trades. The ones that trade lose $3 to $102 (raw predictions, margin 0), every trade a loser, almost all on a single day.
+- **Backtest: losses when it trades.** Most configurations never clear the cost and make no trades. The ones that trade lose $3 to $102 (raw predictions, margin 0), win rates 0-10%, almost all on one or two days.
 - **Upper bound is about $28.** With perfect foresight of the move this rule makes at most +$28 over the test days, and all of it on Nov 5. Without that day the oracle makes $0 or loses a few dollars. (Sep 22, the other jump day, falls in training windows, not test days.)
 
 Same conclusion as the taker and maker runs: on the June market, the midpoint barely moves between jump days, so no every-minute rule can cover a 3c+ round trip.
