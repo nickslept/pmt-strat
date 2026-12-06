@@ -20,6 +20,7 @@ from pathlib import Path
 import polars as pl
 
 from pmedge.backtest.queue import QueueSim, Tape
+from pmedge.fees import tick_decimals, to_tick
 from pmedge.labels.triple_barrier import load_replay
 from pmedge.store.io import read_days, write_day
 from pmedge.timeutil import MIN_NS, NS, session_from_cfg
@@ -46,8 +47,9 @@ MAKER_LABELS = pl.Schema(
 )
 
 
-def maker_target(entry_px: float, profit_per_share: float) -> float:
-    return round(math.ceil(round((entry_px + profit_per_share) / TICK, 6)) * TICK, 2)
+def maker_target(entry_px: float, profit_per_share: float, tick: float = TICK) -> float:
+    """Resting sell price: entry + profit, rounded up to the tick grid (at least one tick above entry)."""
+    return round(math.ceil(round((entry_px + profit_per_share) / tick, 6)) * tick, tick_decimals(tick))
 
 
 def day_trades(root: Path, day: date) -> pl.DataFrame:
@@ -109,8 +111,8 @@ def label_day_maker(
                 "filled": False,
                 "fill_ts": None,
                 "fill_reason": None,
-                "target_px": maker_target(e, tr.profit_per_share),
-                "stop_px": round(e - tr.stop_distance, 2),
+                "target_px": maker_target(e, tr.profit_per_share, cfg.market.tick_size),
+                "stop_px": to_tick(e - tr.stop_distance, cfg.market.tick_size),
                 "label": None,
                 "exit_reason": "unfilled",
                 "exit_ts": None,

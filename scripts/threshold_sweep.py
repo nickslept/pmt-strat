@@ -98,7 +98,11 @@ def main() -> None:
                 r = run_backtest(c, preds, root, days=test_days)
                 m = compute(r.trade_log, r.equity_daily, c.trading.bankroll)
                 cap = capital_stats(r.trade_log)
-                lt = r.trade_log.group_by("lot_id").agg(pl.col("entry_px").first()) if len(r.trade_log) else None
+                lt = (
+                    r.trade_log.group_by("lot_id").agg(pl.col("entry_px").first())
+                    if len(r.trade_log)
+                    else None
+                )
                 be = None
                 if lt is not None and len(lt):
                     lps = [

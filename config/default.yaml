@@ -9,6 +9,7 @@ market:
   no_token: "71936550841475053029940117015615180678146539642252616248912784448487992809353"
   opened: "2026-09-22"
   pmdata_slug: "ai-bubble-burst-by-june-30-2027"
+  tick_size: 0.01               # price grid of this market's book
 
 data:
   root: "data"

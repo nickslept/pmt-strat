@@ -1,0 +1,71 @@
+# December 31, 2026 market (Nick, Dec 6: explore it in parallel; pmdata books only). Same settings as
+# default.yaml except market, data and the tick size.
+# Every tunable setting. Times are US/Eastern wall-clock; code works in UTC ns.
+# Deadline build (Tue Dec 8): 1-minute decision grid. Order book history: pmdata.dev (every change, Yes
+# book; the No book is its mirror). pmdata only (Nick, Dec 6): a day is used once pmdata releases it (21 days later).
+
+market:
+  name: "AI bubble burst in 2026?"
+  condition_id: "0x857398c4502bc725fef7efb3cd503a30d3e18e486ab8173fdf505a76cf83b168"
+  yes_token: "95143949049440805515065120245245136072200903084986833252741074455111459269340"
+  no_token: "17769188746995805889009627485623784462879024540194570282917960402976991944943"
+  opened: "2025-11-20"
+  pmdata_slug: "ai-industry-downturn-by-december-31-2026-857"
+  tick_size: 0.001              # this market trades on a 0.1c grid
+
+data:
+  root: "data_dec"              # separate data folder; the June market's data/ is untouched
+  history_start: "2026-03-16"   # first pmdata day for this market is Mar 15 (a Sunday)
+  history_end: "2026-11-13"     # last released pmdata day on Dec 6 (add days as pmdata releases them)
+
+symbols: [NVDA, SOXX, TSM, ASML, AVGO, ANET, SMCI, ANT, MSFT, GOOGL, AMZN, META, ORCL, AMD, MU, SMH, QQQ, SPY]
+named_stocks: [NVDA, TSM, ASML, AVGO, ANET, SMCI, ANT]
+
+# Drop from the all-time-high close that counts toward resolution.
+thresholds:
+  NVDA: 0.50
+  SOXX: 0.40
+  TSM: 0.50
+  ASML: 0.50
+  AVGO: 0.50
+  ANET: 0.50
+  SMCI: 0.50
+
+grid:
+  snapshot_interval_s: 60        # full plan: 5; deadline build: 1 minute
+  stale_book_s: 30               # live recorder: seconds without update before untrusted
+  old_book_report_s: 900         # report splits decisions on books older than 15 min
+
+session:
+  session_start: "09:30"
+  last_entry: "15:30"
+  exit_time: "15:50"
+  # On early-close days (13:00 close) last_entry and exit_time keep the same
+  # distance before the close: 12:30 and 12:50.
+
+trading:
+  profit_per_share: 0.01        # Nick, Dec 6: 1 cent a share after fees (was 0.03)
+  stop_distance: 0.06
+  entry_threshold: 0.60
+  kelly_fraction: 0.25
+  max_position_per_side: 400
+  fill_fraction: 1.0
+  latency_ms: 500
+  fee_rate: 0.04
+  min_order_shares: 5
+  bankroll: 1000.0
+  fixed_shares: null            # null = Kelly sizing; a number = fixed shares per entry (threshold sweeps only)
+
+model:
+  train_window_days: 20
+  window_mode: rolling
+  window_sweep: [10, 20, 30]
+  calib_days: 2
+  test_days: 1
+  xgb:
+    max_depth: 3
+    n_estimators: 200
+    learning_rate: 0.05
+    subsample: 0.8
+    colsample_bytree: 0.8
+    min_child_weight: 5

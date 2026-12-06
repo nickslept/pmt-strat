@@ -68,3 +68,13 @@ def test_trade_after_its_book_drop_is_not_counted_twice():
         # a later, separate trade does use up the queue
         sim.on_event((20 * 10**9, 0, "yes", (0.50, 70.0)))
         assert o.ahead == 0.0 and o.shares == 0.0
+
+
+def test_tick_size_rounding():
+    from pmedge.fees import target_bid, to_tick
+
+    assert maker_target(0.120, 0.0025, 0.001) == 0.123
+    assert to_tick(0.1234 - 0.06, 0.001) == 0.063
+    assert to_tick(0.48 - 0.06, 0.01) == 0.42
+    t = target_bid(0.120, 0.0025, 0.04, 0.001)
+    assert abs(t * 1000 - round(t * 1000)) < 1e-9 and t > 0.1225

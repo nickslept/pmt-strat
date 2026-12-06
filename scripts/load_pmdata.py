@@ -8,6 +8,11 @@ uv run python scripts/load_pmdata.py --start 2026-09-22 --end 2026-12-07 [--no-d
    session (09:30-16:00 ET falls inside one UTC day) is downloaded; otherwise any old pm_book_events file for it is
    removed, so nothing downstream runs on another source (Nick, Dec 6: pmdata only). Days are added as pmdata
    releases them (21 days after the day).
+   --carry-book (used for the December market): each ET date starts with a snapshot at 00:00 ET of the previous
+   date's closing book (full depth), because older pmdata files do not open with a full book. Off by default so
+   the June market's data is built exactly as before.
+
+uv run python scripts/load_pmdata.py --config config/december.yaml --start 2026-03-15 --end 2026-11-14 --carry-book
    Writes data/reports/book_sources.csv (date, source, rows, max gap between updates in the session, minutes).
 """
 
@@ -22,10 +27,48 @@ import polars as pl
 
 from pmedge.config import load_settings, secret
 from pmedge.data.pmdata import RELEASE_LAG_DAYS, download, et_partitions, raw_path, to_book_events
+from pmedge.store.book import BookReplay
 from pmedge.store.io import read_days, table_path, write_day
-from pmedge.timeutil import NS, is_trading_day, parse_date, session_times
+from pmedge.timeutil import NS, et_ns, is_trading_day, parse_date, session_times
 
 log = logging.getLogger("load_pmdata")
+
+
+def _with_carry(ev: pl.DataFrame, carry: dict, d: date, cfg) -> pl.DataFrame:
+    """Prepend the previous date's closing book as a snapshot at 00:00 ET of d."""
+    if not carry:
+        return ev
+    t0 = et_ns(d, "00:00")
+    tok = {"yes": cfg.market.yes_token, "no": cfg.market.no_token}
+    rows = [
+        {
+            "ts_exch": t0,
+            "ts_recv": t0,
+            "asset_id": tok[o],
+            "outcome": o,
+            "event": "snapshot",
+            "side": side,
+            "price": p,
+            "size": sz,
+        }  # fmt: skip
+        for o, (bids, asks) in carry.items()
+        for side, levels in (("bid", bids), ("ask", asks))
+        for p, sz in levels
+    ]
+    if not rows:
+        return ev
+    snap = pl.DataFrame(rows, schema=ev.schema)
+    return pl.concat([snap, ev.filter(pl.col("ts_recv") > t0)])
+
+
+def _closing_book(ev: pl.DataFrame) -> dict:
+    rp = BookReplay(ev, depth=None)
+    out = {}
+    for o in ("yes", "no"):
+        b = rp.at(int(ev["ts_recv"].max()), o)
+        if b is not None:
+            out[o] = (b.bids, b.asks)
+    return out
 
 
 def main() -> None:
@@ -34,8 +77,10 @@ def main() -> None:
     ap.add_argument("--start", default="2026-09-22")
     ap.add_argument("--end", default="2026-12-07")
     ap.add_argument("--no-download", action="store_true")
+    ap.add_argument("--config")
+    ap.add_argument("--carry-book", action="store_true")
     a = ap.parse_args()
-    cfg = load_settings()
+    cfg = load_settings(a.config)
     root = cfg.data.root_path
     start, end = parse_date(a.start), parse_date(a.end)
     utc_days = [start + timedelta(days=i) for i in range((end - start).days + 2)]
@@ -65,6 +110,7 @@ def main() -> None:
     have_set = set(have)
 
     rows = []
+    carry: dict[str, tuple] = {}  # outcome -> (bids, asks) closing book of the previous ET date
     d = start
     while d <= end:
         src = None
@@ -79,6 +125,9 @@ def main() -> None:
             src = "pmdata_partial"  # weekend/evening rows only
         if src:
             ev = read_days(root, "pm_book_pmdata", [d])
+            if a.carry_book:
+                ev = _with_carry(ev, carry, d, cfg)
+                carry = _closing_book(ev)
             write_day(root, "pm_book_events", d, ev)
             gap = None
             if is_trading_day(d) and len(ev):

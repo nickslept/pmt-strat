@@ -28,7 +28,7 @@ from pmedge.backtest.fills import BookLedger, Fill
 from pmedge.backtest.lots import Portfolio
 from pmedge.backtest.queue import QueueSim, Tape
 from pmedge.backtest.sizing import kelly_f, size_lot
-from pmedge.fees import fee_per_share, target_bid
+from pmedge.fees import fee_per_share, target_bid, to_tick
 from pmedge.labels.maker import MARKOUTS_MIN, day_trades, maker_target
 from pmedge.labels.triple_barrier import load_replay
 from pmedge.schemas import EQUITY_DAILY, TRADE_LOG
@@ -55,6 +55,7 @@ def run_maker_day(
     sess = session_from_cfg(day, cfg)
     tr = cfg.trading
     rate = tr.fee_rate
+    tick = cfg.market.tick_size
     lat = int(tr.latency_ms) * NS // 1000
     step = cfg.grid.snapshot_interval_s * NS
     tape = Tape.build(replay, trades, sess.open_ns - 60 * NS, sess.exit_ns)
@@ -78,10 +79,10 @@ def run_maker_day(
         q = ledger.ask_quote(book, tr.fill_fraction)
         if q is None:
             return False
-        target = target_bid(q.price, tr.profit_per_share, rate)
+        target = target_bid(q.price, tr.profit_per_share, rate, tick)
         if not math.isfinite(target):
             return False
-        stop = max(round(q.price - tr.stop_distance, 2), 0.0)
+        stop = max(to_tick(q.price - tr.stop_distance, tick), 0.0)
         room = max(tr.max_position_per_side - port.held(o) - (cur.shares if cur else 0.0), 0.0)
         sz = size_lot(
             pt,
@@ -141,8 +142,8 @@ def run_maker_day(
         else:
             row["p_cal"] = p
             e = book.best_bid
-            stop_px = round(e - tr.stop_distance, 2)
-            win = maker_target(e, tr.profit_per_share) - e
+            stop_px = to_tick(e - tr.stop_distance, tick)
+            win = maker_target(e, tr.profit_per_share, tick) - e
             loss = e - stop_px + fee_per_share(max(stop_px, 0.0), rate)
             f = kelly_f(p, win, loss) if win > 0 else -1.0
             room = tr.max_position_per_side - port.held(o) - (cur.shares if cur else 0.0)
@@ -210,8 +211,8 @@ def run_maker_day(
                     entry_px=e,
                     shares=f.shares,
                     entry_fee_ps=0.0,
-                    target_px=maker_target(e, tr.profit_per_share),
-                    stop_px=round(e - tr.stop_distance, 2),
+                    target_px=maker_target(e, tr.profit_per_share, tick),
+                    stop_px=to_tick(e - tr.stop_distance, tick),
                     entry_book_age_s=0.0,
                     p_cal=p,
                 )
