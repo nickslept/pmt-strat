@@ -9,7 +9,7 @@ No live trading.
 ```powershell
 python -m pip install --user uv
 uv sync
-copy .env.example .env   # then fill in ALPACA_API_KEY, ALPACA_SECRET_KEY, PREDEXON_API_KEY
+copy .env.example .env   # then fill in ALPACA_API_KEY, ALPACA_SECRET_KEY, PMDATA_API_KEY
 uv run pytest
 ```
 
@@ -20,7 +20,7 @@ Settings: `config/default.yaml` (unknown keys are rejected). Data goes to `data/
 
 - `src/pmedge/config.py, schemas.py, timeutil.py, fees.py` shared spec (W0)
 - `src/pmedge/store/` Parquet IO and `BookReplay.at(ts, outcome)` (W3)
-- `src/pmedge/data/` historical loaders (Predexon, Polymarket trades, Alpaca IEX)
+- `src/pmedge/data/` historical loaders (pmdata.dev books, Polymarket trades, Alpaca IEX)
 - `src/pmedge/record/` live recorder
 - `features/`, `labels/`, `model/`, `backtest/`, `report/` W4 to W8
 - `scripts/` command-line entry points
@@ -44,26 +44,26 @@ powershell -ExecutionPolicy Bypass -File scripts\start_recorder.ps1
 - After the day: `uv run python scripts/compact.py --date 2026-12-07` writes `pm_book_live`, `pm_rest_books`,
   `pm_trades_live`, `alpaca_quotes_live`, `alpaca_trades_live`, `gaps` under `data/parquet/` and checks the
   rebuilt book against every REST snapshot (`data/reports/compact_check_<date>.md`).
-- Then `uv run python scripts/compare_live_predexon.py --date 2026-12-07` writes
-  `data/reports/live_vs_predexon_2026-12-07.md` (flags `--live-table`, `--predexon-table`, `--trades-table`).
+- Then `uv run python scripts/check_queue_live.py --date 2026-12-07` checks the maker queue model's inputs on the
+  live book (`data/reports/queue_check_<date>.md`); rerun with `--pmdata` once pmdata releases the day.
 - Short test run into a separate folder: `uv run python scripts/record_live.py --root data/raw_check --duration-s 300`.
 
 ## Historical data
 
-Loaders live in `src/pmedge/data/` (`predexon.py`, `pm_trades.py`, `alpaca_hist.py`); keys come from `.env`.
+Loaders live in `src/pmedge/data/` (`pmdata.py`, `pm_trades.py`, `alpaca_hist.py`, shared `http.py`); keys come from `.env`.
 
 ```powershell
 uv run python scripts/load_history.py --start 2026-09-22 --end 2026-12-04   # all steps
 uv run python scripts/load_history.py --start 2026-12-07 --end 2026-12-07   # add a day later
-uv run python scripts/load_history.py --only predexon,trades                 # subset: daily,trades,predexon,alpaca
+uv run python scripts/load_history.py --only trades                          # subset: daily,trades,alpaca
+uv run python scripts/load_pmdata.py --end 2026-12-07                        # order books (pmdata only)
 uv run python scripts/check_coverage.py --start 2026-09-22 --end 2026-12-04  # writes data/reports/coverage.md
 ```
 
-- `pm_book_events/<date>`: Predexon `GET https://api.predexon.com/v2/polymarket/orderbooks` (token_id,
-  start_time/end_time in ms, `pagination_key`; header `x-api-key`; ~1 req/s). One row per price level of each
-  full snapshot (`event=snapshot`, `ts_exch = ts_recv` = snapshot time). Every ET calendar date is written,
-  weekends and holidays included. Raw responses are cached in `data/raw/predexon/<date>/<yes|no>.json`.
-  Snapshots are trade-triggered: the book is only seen when someone trades.
+- `pm_book_events/<date>`: pmdata.dev L2 history (`https://api.pmdata.dev/v1/polymarket/l2/YYYY/MM/DD/<slug>.parquet`,
+  header `api_key`), every book change of the Yes token; the No book is its mirror (No bid = 1 - Yes ask). Each UTC
+  day is released 21 days later; raw files are cached in `data/raw/pmdata/` and never re-downloaded. Only pmdata
+  days are used anywhere (Nick, Dec 6).
 - `pm_trades/<date>`: `GET https://data-api.polymarket.com/v2/trades?condition=<id>&limit=1000&cursor=...`.
   `taker_side` is the API's `side`; timestamps are whole seconds (block time). Raw dump in `data/raw/pm_trades/`.
 - `alpaca_mid_1m/<date>` (trading days): IEX quotes, last valid quote (bid>0, ask>0, ask>=bid) at or before

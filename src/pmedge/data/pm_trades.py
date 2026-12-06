@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 import polars as pl
 
-from pmedge.data.predexon import RateLimiter, get_json
+from pmedge.data.http import RateLimiter, get_json
 from pmedge.schemas import PM_TRADES
 from pmedge.timeutil import ET, NS
 

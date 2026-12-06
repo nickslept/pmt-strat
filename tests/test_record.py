@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 from datetime import date
 from pathlib import Path
@@ -17,7 +16,7 @@ from pmedge.record import polymarket as pm
 from pmedge.record.writer import Clock, RawWriter, hour_path, iter_raw_lines, last_ts_on_disk
 from pmedge.store import compact as cp
 from pmedge.store.book import BookReplay
-from pmedge.store.io import read_days, write_day
+from pmedge.store.io import read_days
 from pmedge.timeutil import NS, et_ns
 
 FIX = Path(__file__).parent / "fixtures_record"
@@ -242,58 +241,3 @@ def test_compaction_carries_book_into_next_day(tmp_path, tokens):
                             "reason": "disconnect:x"}) + "\n")  # fmt: skip
     s = cp.compact_day(tmp_path, date(2026, 12, 7), yes, no, write_report=False)
     assert s["carried_in"] == {} and s["rows"]["gaps"] == 1
-
-
-# ---------------------------------------------------------------------------------------------------
-# compare_live_predexon (synthetic day)
-# ---------------------------------------------------------------------------------------------------
-def _load_script(name: str):
-    path = Path(__file__).parents[1] / "scripts" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def test_compare_live_predexon_report(tmp_path):
-    d = date(2026, 12, 7)
-    t = et_ns(d, "10:00")
-
-    def rows(ts, event, bid, ask, sz=100.0):
-        return [
-            dict(
-                ts_exch=ts,
-                ts_recv=ts,
-                asset_id="Y",
-                outcome="yes",
-                event=event,
-                side="bid",
-                price=bid,
-                size=sz,
-            ),
-            dict(
-                ts_exch=ts,
-                ts_recv=ts,
-                asset_id="Y",
-                outcome="yes",
-                event=event,
-                side="ask",
-                price=ask,
-                size=sz,
-            ),
-        ]
-
-    live = rows(t - 60 * NS, "snapshot", 0.48, 0.50) + rows(t + NS, "snapshot", 0.47, 0.49)
-    live += [dict(ts_exch=t + 600 * NS, ts_recv=t + 600 * NS, asset_id="Y", outcome="yes", event="change",
-                  side="bid", price=0.48, size=50.0)]  # fmt: skip
-    pred = rows(t + 5 * NS, "snapshot", 0.47, 0.49) + rows(t + 1800 * NS, "snapshot", 0.46, 0.50)
-    trades = [dict(ts_exch=ts, ts_recv=ts, asset_id="Y", outcome="yes", price=0.49, size=10.0, taker_side="buy")
-              for ts in (t, t + 1800 * NS)]  # fmt: skip
-    write_day(tmp_path, "pm_book_live", d, pl.DataFrame(live))
-    write_day(tmp_path, "pm_book_events", d, pl.DataFrame(pred))
-    write_day(tmp_path, "pm_trades", d, pl.DataFrame(trades))
-    mod = _load_script("compare_live_predexon")
-    text = mod.run(tmp_path, d, "pm_book_live", None, None, 2000)
-    assert "Trade events in market hours: 2" in text
-    assert "best bid match: 1/2" in text  # first trade matches, second does not (live 0.48 vs Predexon 0.46)
-    assert "| 10:00:00 | 10:30:00 |" in text

@@ -160,7 +160,7 @@ def write_report(
     L.append("# pmedge backtest report: Polymarket AI-bubble market (June 30, 2027)\n")
     L.append(
         f"Generated {datetime.now():%Y-%m-%d %H:%M} local. Data {days[0]} to {days[-1]} ({len(days)} trading days). "
-        "Polymarket books: Predexon trade-triggered snapshots. Stocks: Alpaca IEX midpoint each minute. "
+        "Polymarket books: pmdata.dev (every book change; pmdata days only). Stocks: Alpaca IEX midpoint each minute. "
         "Decision grid: 1 minute. All results are walk-forward test days only, after fees, vs a do-nothing baseline of $0.\n"
     )
     L.append("## Settings\n")
@@ -179,7 +179,7 @@ def write_report(
     L.append(
         f"## Book age: all decisions vs only books at most {cfg.grid.old_book_report_s // 60} minutes old\n"
     )
-    L.append("Books exist only when someone trades, so a decision can rest on a book that is hours old.\n")
+    L.append("Age = time since the book last changed at the time of the decision.\n")
     L.append(metrics_table(age_cols) + "\n")
     L.append(
         "The oracle sets p_cal to the true label (1 or 0) and runs the same trading rules. Labels describe buying at "
@@ -213,9 +213,6 @@ def write_report(
     if cov.exists():
         L.append("## Data coverage\n")
         L.append(cov.read_text(encoding="utf-8") + "\n")
-    for p in sorted((root / "reports").glob("live_vs_predexon_*.md")) if (root / "reports").exists() else []:
-        L.append("## Live book vs Predexon\n")
-        L.append(p.read_text(encoding="utf-8") + "\n")
     (run / "report.md").write_text("\n".join(L), encoding="utf-8")
 
 

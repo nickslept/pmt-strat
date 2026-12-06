@@ -2,9 +2,9 @@
 # Build plan
 This tab turns the design into work a lead agent (Opus 5.5) can split across subagents. The Design tab is the source of truth for every trading and modeling decision; this tab says how to build it.
 ## Deadline plan: due Tuesday night, Dec 8
-The build switches to a backtest on historical data: Polymarket order books from Predexon and Alpaca's historical IEX quotes, whose midpoint is the same price the live system will see. The live recorder runs Monday to check that Predexon's books match live ones, and it becomes the data source from then on. Where this section and the sections below disagree, this section wins.
+The build switches to a backtest on historical data: Polymarket order books from pmdata.dev and Alpaca's historical IEX quotes, whose midpoint is the same price the live system will see. The live recorder runs Monday and becomes the data source from then on. Where this section and the sections below disagree, this section wins.
 
-**Order book source (decided Dec 6):** pmdata.dev replaces Predexon for order book history; the June 30, 2027 market stays the only market. pmdata records every book change (Yes book; No is its mirror, checked against 249 Predexon snapshots). Each UTC day is released 21 days later, so Predexon fills the latest three weeks. Load with `scripts/load_pmdata.py`; per-day sources in `data/reports/book_sources.csv`.
+**Order book source (decided Dec 6):** pmdata.dev only; the June 30, 2027 market stays the only market. pmdata records every book change (Yes book; No is its mirror, checked against 249 snapshots from a second source). Each UTC day is released 21 days later, so every test (taker, maker, combined, perfect foresight) runs on pmdata days only: Sep 22 to Nov 13 for now, with days added as pmdata releases them. Predexon is removed from the code and the data (Nick, Dec 6). Load with `scripts/load_pmdata.py`; per-day sources in `data/reports/book_sources.csv`.
 
 **Maker orders (decided Dec 6, queue-based):** the backtest can also rest limit orders (`backtest/queue.py`, `backtest/maker_engine.py`, labels in `labels/maker.py`, run with `scripts/run_maker.py`). An order joins the back of the queue at its price; trades at that price use up the queue ahead first; partial fills are allowed; repricing goes to the back of the new queue. Cancels ahead of us are run two ways: "proportional" (spread evenly through the queue) and "none" (worst case). Data API trade times can trail the book by a few seconds, so a book drop already credited is not counted again when its trade prints within 5 s. Maker fee 0 per Polymarket's fee page; no rebate counted. Only pmdata days (every book change) are used.
 
@@ -16,9 +16,9 @@ Source
 Coverage for this market
 Cost
 Polymarket order books, full L2 snapshots
-Predexon (key PREDEXON_API_KEY)
-Sep 22, 2026 to now: a full book snapshot within 60 seconds of every trade, all 1,701 trades covered. Books are captured only when a trade happens, not when quotes move
-Free
+pmdata.dev (key PMDATA_API_KEY)
+Sep 22, 2026 onward, every book change; each UTC day released 21 days later
+Free tier, 600 downloads
 Every Polymarket trade (price, size, side, outcome, time to the second)
 Polymarket Data API v2, /v2/trades?condition_id=...
 All 1,701 trades since Sep 22, 2026
@@ -37,22 +37,20 @@ Not needed; the strategy only uses the midpoint
 n/a
 Polymarket's own minute price history is not used: it is trade prices only and too limited.
 The backtest uses the IEX midpoint because that is what the live system will see. A SIP comparison for NVDA and SOXX on a few days shows how far the IEX midpoint drifts from the national one; it is optional and runs only if time allows.
-The main risk: the book is seen only when someone trades. This market averages about 23 trades a day, roughly 12 to 20 of them in market hours, and some days have one or two. Between trades the backtest has to assume the book did not change, sometimes for hours. That means it may buy at an ask that had already moved, and it may miss take-profit or stop moments that happened between trades. The backtest marks each decision with the age of the book it used, and the report shows results with and without decisions made on books older than 15 minutes. Monday's live recording shows how much the book really moves between trades.
-### If Predexon falls short
-The fallback estimates the book from trades, and it is weak. A buyer filling at a price shows roughly where the ask was, and a seller shows the bid. But with about 23 trades a day, the estimate is often hours old. The trade side is the side of that wallet, which may have been the maker rather than the taker, and sizes at each price are unknown. A backtest on that would test the code, not the edge. A paid backup with books on every quote change is pmdata.dev, at $49 a month.
+pmdata records every book change, so the backtest sees the book as it moved (median book age about 15 seconds at decision time). The cost is the 21-day release lag: the most recent three weeks cannot be tested until pmdata releases them.
 ### What changes for Tuesday
 Area
 Full plan
 Tuesday version
 Polymarket data
 24/7 recorder for months
-Predexon books Sep 22 to Dec 7 for training and backtest; live recorder Monday as a check, then the ongoing source
+pmdata books (Sep 22 to Nov 13 so far) for training and backtest; live recorder Monday, then the ongoing source
 Stock data
 Live IEX quotes, 24/7
 Historical IEX quotes for all 18 symbols, midpoint sampled each minute; SIP cross-check only if time allows
 Decision grid
 5 seconds
-1 minute, using the latest Predexon book at or before each minute
+1 minute, using the latest book at or before each minute
 Recorder host
 Cloud VM
 Your computer, awake during Monday market hours (Tuesday too if possible)
@@ -73,13 +71,13 @@ When
 Agents
 Nick
 Sun Dec 6
-W0 scaffold; loaders for Predexon books, Polymarket trades and Alpaca IEX quotes; book replay; live recorder ready
+W0 scaffold; loaders for pmdata books, Polymarket trades and Alpaca IEX quotes; book replay; live recorder ready
 Repo attached, keys set
 Mon Dec 7
 Features, labels, backtester in parallel; recorder runs 9:30 AM to 4 PM
 Computer awake during market hours
 Tue Dec 8, by 3 PM
-Model training, walk-forward, report; compare Monday's recording with Predexon's books for the same trades
+Model training, walk-forward, report; check the maker queue model's inputs on Monday's recording (scripts/check_queue_live.py)
 Review the report
 Tue Dec 8, night
 Final report and doc updates
@@ -204,7 +202,7 @@ No peeking. A feature at time t may use only rows with ts_recv at or before t. W
 
 UTC inside, Eastern time only at the edges (config and reports). Use zoneinfo, never fixed offsets.
 
-Secrets from environment variables (ALPACA_API_KEY, ALPACA_SECRET_KEY, PREDEXON_API_KEY); .env is git-ignored and never committed.
+Secrets from environment variables (ALPACA_API_KEY, ALPACA_SECRET_KEY, PMDATA_API_KEY); .env is git-ignored and never committed.
 
 Tests run offline against tests/fixtures/; no network in pytest.
 
@@ -302,7 +300,7 @@ Starts only after Nick reviews W8 results and approves. Needs Polymarket wallet 
 Everything below is dated for the Tuesday deadline; the agents are blocked until the first three items exist.
 By Sunday noon: a private GitHub repository, added to this project in Project settings, under resources.
 
-By Sunday noon: three keys, set as environment variables in the Claude Code cloud environment the build runs in (environment settings, environment variables): ALPACA_API_KEY, ALPACA_SECRET_KEY, PREDEXON_API_KEY. On your own computer, put the same three in a .env file in the repo folder; .env is git-ignored. Never paste keys in chat or commit them.
+By Sunday noon: three keys, set as environment variables in the Claude Code cloud environment the build runs in (environment settings, environment variables): ALPACA_API_KEY, ALPACA_SECRET_KEY, PMDATA_API_KEY. On your own computer, put the same three in a .env file in the repo folder; .env is git-ignored. Never paste keys in chat or commit them.
 
 By Sunday evening: Python 3.12 on your computer, for the Monday and Tuesday recorder.
 

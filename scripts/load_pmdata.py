@@ -1,11 +1,13 @@
-"""Download pmdata.dev books and build pm_book_events (pmdata where available, Predexon otherwise).
+"""Download pmdata.dev books and build pm_book_events (pmdata only).
 
 uv run python scripts/load_pmdata.py --start 2026-09-22 --end 2026-12-07 [--no-download]
 
 1. Downloads every released UTC day in range (>= 21 days old) not already cached in data/raw/pmdata/.
 2. Converts to PM_BOOK_EVENTS (Yes book + mirrored No book), split by ET date -> table pm_book_pmdata.
-3. Assembles pm_book_events per ET date: pmdata if its UTC day covering the session (09:30-16:00 ET falls inside
-   one UTC day) is present, else the Predexon snapshots (table pm_book_events_predexon).
+3. Assembles pm_book_events per ET date from pmdata. A trading day is used only if the UTC day covering its
+   session (09:30-16:00 ET falls inside one UTC day) is downloaded; otherwise any old pm_book_events file for it is
+   removed, so nothing downstream runs on another source (Nick, Dec 6: pmdata only). Days are added as pmdata
+   releases them (21 days after the day).
    Writes data/reports/book_sources.csv (date, source, rows, max gap between updates in the session, minutes).
 """
 
@@ -68,13 +70,15 @@ def main() -> None:
         src = None
         if is_trading_day(d) and d in have_set:
             src = "pmdata"
-        elif table_path(root, "pm_book_events_predexon", d).exists():
-            src = "predexon"
+        elif is_trading_day(d):
+            stale = table_path(root, "pm_book_events", d)
+            if stale.exists():
+                stale.unlink()
+                log.info("%s: no pmdata yet, removed old pm_book_events", d)
         elif table_path(root, "pm_book_pmdata", d).exists():
             src = "pmdata_partial"  # weekend/evening rows only
         if src:
-            table = "pm_book_events_predexon" if src == "predexon" else "pm_book_pmdata"
-            ev = read_days(root, table, [d])
+            ev = read_days(root, "pm_book_pmdata", [d])
             write_day(root, "pm_book_events", d, ev)
             gap = None
             if is_trading_day(d) and len(ev):

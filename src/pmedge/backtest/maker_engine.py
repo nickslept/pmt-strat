@@ -27,8 +27,8 @@ from pmedge.backtest.exit import eod_exit
 from pmedge.backtest.fills import BookLedger, Fill
 from pmedge.backtest.lots import Portfolio
 from pmedge.backtest.queue import QueueSim, Tape
-from pmedge.backtest.sizing import kelly_f
-from pmedge.fees import fee_per_share
+from pmedge.backtest.sizing import kelly_f, size_lot
+from pmedge.fees import fee_per_share, target_bid
 from pmedge.labels.maker import MARKOUTS_MIN, day_trades, maker_target
 from pmedge.labels.triple_barrier import load_replay
 from pmedge.schemas import EQUITY_DAILY, TRADE_LOG
@@ -50,6 +50,7 @@ def run_maker_day(
     port: Portfolio,
     cancel_credit: str,
     hold_bids: bool = False,
+    taker_preds: dict | None = None,
 ):
     sess = session_from_cfg(day, cfg)
     tr = cfg.trading
@@ -62,10 +63,60 @@ def run_maker_day(
     first_row, first_lot, pnl0 = len(port.rows), port.next_id, port.realised
     bid_order: dict[str, int | None] = {o: None for o in OUTCOMES}
     exit_order: dict[int, int] = {}  # lot_id -> oid
+    taker_lots: set[int] = set()
     decisions, fills = [], []
     grid = range(sess.open_ns, sess.last_entry_ns + 1, step)
     events = sorted([*tape.events, *[(t + lat, -1, None, t) for t in grid]], key=lambda e: (e[0], e[1]))
     bids_open = True
+
+    def take(t: int, ts: int, o: str, cur, f_maker: float, row: dict) -> bool:
+        """Combined mode: buy at the ask now (taker rules) if the taker model's Kelly fraction beats the maker's."""
+        pt = taker_preds.get((t, o))
+        book = replay.at(ts, o)
+        if pt is None or book is None or pt < tr.entry_threshold:
+            return False
+        q = ledger.ask_quote(book, tr.fill_fraction)
+        if q is None:
+            return False
+        target = target_bid(q.price, tr.profit_per_share, rate)
+        if not math.isfinite(target):
+            return False
+        stop = max(round(q.price - tr.stop_distance, 2), 0.0)
+        room = max(tr.max_position_per_side - port.held(o) - (cur.shares if cur else 0.0), 0.0)
+        sz = size_lot(
+            pt,
+            q.price,
+            stop,
+            profit_per_share=tr.profit_per_share,
+            rate=rate,
+            kelly_fraction=tr.kelly_fraction,
+            equity=port.equity,
+            ask_cap=q.available,
+            position_room=room,
+            min_order=tr.min_order_shares,
+        )
+        if sz.reason is not None or sz.f_star <= f_maker:
+            return False
+        if cur is not None:
+            sim.cancel(cur.oid)
+            bid_order[o] = None
+        fill = ledger.buy(book, q.price, sz.shares, rate)
+        lot = port.open(
+            outcome=o,
+            entry_ts=t,
+            fill_ts=ts,
+            entry_px=q.price,
+            shares=sz.shares,
+            entry_fee_ps=fill.fee / sz.shares,
+            target_px=target,
+            stop_px=stop,
+            entry_book_age_s=(ts - book.ts_book) / NS,
+            p_cal=pt,
+        )
+        taker_lots.add(lot.lot_id)
+        row.update(p_cal=pt, action="take", price=q.price, shares=sz.shares, reason=None)
+        decisions.append(row)
+        return True
 
     def decide(t: int, ts: int, o: str) -> None:
         row = {
@@ -82,6 +133,9 @@ def run_maker_day(
         sim.book[o] = book
         oid = bid_order[o]
         cur = sim.orders.get(oid) if oid else None
+        if p is None and taker_preds is not None and book is not None:
+            if take(t, ts, o, cur, -1.0, row):
+                return
         if p is None or book is None or book.best_bid is None:
             row["reason"] = "no_prediction" if p is None else "no_book"
         else:
@@ -93,6 +147,10 @@ def run_maker_day(
             f = kelly_f(p, win, loss) if win > 0 else -1.0
             room = tr.max_position_per_side - port.held(o) - (cur.shares if cur else 0.0)
             kelly_sh = math.floor(tr.kelly_fraction * f * port.equity / loss) if f > 0 and loss > 0 else 0
+            if taker_preds is not None:
+                f_maker = f if p >= tr.entry_threshold else -1.0
+                if take(t, ts, o, cur, f_maker, row):
+                    return
             if hold_bids and cur is not None and abs(cur.price - e) < 1e-9:
                 row.update(action="keep", price=e, shares=cur.shares)
                 decisions.append(row)
@@ -179,11 +237,20 @@ def run_maker_day(
             o, book = ev[2], ev[3]
             if book.best_bid is None:
                 continue
-            for lot in [lt for lt in port.lots(o) if book.best_bid <= lt.stop_px + 1e-9]:
+            for lot in [lt for lt in port.lots(o) if lt.fill_ts < ts]:
+                bb = ledger.effective(book).best_bid
+                if bb is None:
+                    break
+                if bb <= lot.stop_px + 1e-9:
+                    reason = "stop"
+                elif lot.lot_id in taker_lots and bb >= lot.target_px - 1e-9:
+                    reason = "take_profit"
+                else:
+                    continue
                 oid = exit_order.pop(lot.lot_id, None)
                 if oid is not None:
                     sim.cancel(oid)
-                port.close_sold(lot, ledger.sell(book, lot.shares, rate, allow_partial=True), ts, "stop")
+                port.close_sold(lot, ledger.sell(book, lot.shares, rate, allow_partial=True), ts, reason)
     for oid in list(exit_order.values()):
         sim.cancel(oid)
     if port.open_lots:
@@ -211,20 +278,28 @@ def run_maker_backtest(
     days: list[date] | None = None,
     cancel_credit: str = "proportional",
     hold_bids: bool = False,
+    taker_predictions: pl.DataFrame | None = None,
 ):
     """Returns (BacktestResult, fills DataFrame with markouts).
 
     hold_bids: keep a resting bid while the best bid stays at its price even if the signal drops (used for the
-    oracle, whose 1-minute labels would otherwise cancel a bid a minute after placing it)."""
+    oracle, whose 1-minute labels would otherwise cancel a bid a minute after placing it).
+    taker_predictions: combined mode. Each minute and outcome, if the taker model (P(win) buying at the ask now,
+    taker rules: target_bid after both fees, sell into the bids) gives a tradable lot whose Kelly fraction beats
+    the maker model's, we buy at the ask instead of bidding (any resting bid is cancelled). Taker lots exit on the
+    bid at their target; maker lots through their resting sell; both share the stop and the closing exit."""
     root = Path(root)
     preds = {(t, o): p for t, o, p in predictions.select("ts", "outcome", "p_cal").iter_rows()}
+    tpreds = None
+    if taker_predictions is not None:
+        tpreds = {(t, o): p for t, o, p in taker_predictions.select("ts", "outcome", "p_cal").iter_rows()}
     if days is None:
         days = sorted({et_date(t) for t in predictions["ts"].to_list()})
     port = Portfolio(bankroll=cfg.trading.bankroll)
     dec, rows, eqs, fills = [], [], [], []
     for d in days:
         a, b, c, f = run_maker_day(
-            cfg, d, load_replay(root, d), day_trades(root, d), preds, port, cancel_credit, hold_bids
+            cfg, d, load_replay(root, d), day_trades(root, d), preds, port, cancel_credit, hold_bids, tpreds
         )
         dec += a
         rows += b

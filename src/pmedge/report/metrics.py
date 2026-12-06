@@ -115,3 +115,31 @@ def _auc(p: np.ndarray, y: np.ndarray) -> float:
     from sklearn.metrics import roc_auc_score
 
     return float(roc_auc_score(y, p))
+
+
+def capital_stats(trade_log: pl.DataFrame) -> dict:
+    """Money actually put to work: peak cost of open positions at any moment (entry price x shares, summed over
+    open lots), total bought, and P&L as a return on the peak and per dollar bought."""
+    if not len(trade_log):
+        return {"peak_capital": 0.0, "total_bought": 0.0, "return_on_peak": None, "pnl_per_dollar": None}
+    lt = trade_log.group_by("lot_id").agg(
+        pl.col("entry_ts").first(),
+        pl.col("exit_ts").max(),
+        (pl.col("entry_px") * pl.col("shares")).sum().alias("cost"),
+        pl.col("pnl").sum(),
+    )
+    ev = sorted(
+        [(a, c) for a, c in zip(lt["entry_ts"], lt["cost"], strict=True)]
+        + [(b, -c) for b, c in zip(lt["exit_ts"], lt["cost"], strict=True)]
+    )
+    cur = peak = 0.0
+    for _, c in ev:
+        cur += c
+        peak = max(peak, cur)
+    pnl, bought = float(lt["pnl"].sum()), float(lt["cost"].sum())
+    return {
+        "peak_capital": peak,
+        "total_bought": bought,
+        "return_on_peak": pnl / peak if peak else None,
+        "pnl_per_dollar": pnl / bought if bought else None,
+    }

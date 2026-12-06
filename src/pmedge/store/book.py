@@ -1,7 +1,7 @@
 """Order book replay: what did the Yes / No book look like at time t?
 
 Works for both sources:
-- Predexon history: event="snapshot" rows only (a full book within 60 s of every trade).
+- pmdata history: a snapshot followed by every change, like the live recorder.
 - Live recorder: a "snapshot" (Polymarket `book` message) followed by "change" rows (price_change:
   the new total size at that price; size 0 removes the level).
 

@@ -1,4 +1,4 @@
-"""Coverage report for the historical load: Predexon snapshots vs Polymarket trades, book age on the minute grid,
+"""Coverage report for the historical load: book updates (pmdata) vs Polymarket trades, book age on the minute grid,
 and Alpaca minute-mid completeness. Writes data/reports/coverage.md and prints a short summary.
 
     uv run python scripts/check_coverage.py --start 2026-09-22 --end 2026-12-04
@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     gaps_any = nearest_gaps(t_ts, snap_any)
     absg = np.abs(gaps_same)
     matched = int(np.sum(absg <= MATCH_S))
-    out += ["## Polymarket trades vs nearest Predexon snapshot (same outcome token)", ""]
+    out += ["## Polymarket trades vs nearest book update (same outcome token)", ""]
     out.append(
         f"- trades: {len(t_ts)}; snapshot timestamps: yes {len(snap_by['yes'])}, no {len(snap_by['no'])}"
     )

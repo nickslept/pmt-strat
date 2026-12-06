@@ -27,7 +27,7 @@ import httpx
 import numpy as np
 import polars as pl
 
-from pmedge.data.predexon import RateLimiter, get_json
+from pmedge.data.http import RateLimiter, get_json
 from pmedge.schemas import ALPACA_DAILY, ALPACA_MID_1M
 from pmedge.timeutil import NS, et_ns, minute_grid, session_times
 
