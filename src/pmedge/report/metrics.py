@@ -92,7 +92,7 @@ def compute(trade_log: pl.DataFrame, equity_daily: pl.DataFrame, bankroll: float
 def prediction_metrics(preds: pl.DataFrame, threshold: float) -> dict:
     out = {}
     for o in ("yes", "no"):
-        sub = preds.filter(pl.col("outcome") == o)
+        sub = preds.filter((pl.col("outcome") == o) & pl.col("label").is_not_null())
         if not len(sub):
             continue
         p, y = sub["p_cal"].to_numpy(), sub["label"].to_numpy()

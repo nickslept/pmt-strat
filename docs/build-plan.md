@@ -6,6 +6,10 @@ The build switches to a backtest on historical data: Polymarket order books from
 
 **Order book source (decided Dec 6):** pmdata.dev replaces Predexon for order book history; the June 30, 2027 market stays the only market. pmdata records every book change (Yes book; No is its mirror, checked against 249 Predexon snapshots). Each UTC day is released 21 days later, so Predexon fills the latest three weeks. Load with `scripts/load_pmdata.py`; per-day sources in `data/reports/book_sources.csv`.
 
+**Maker orders (decided Dec 6, queue-based):** the backtest can also rest limit orders (`backtest/queue.py`, `backtest/maker_engine.py`, labels in `labels/maker.py`, run with `scripts/run_maker.py`). An order joins the back of the queue at its price; trades at that price use up the queue ahead first; partial fills are allowed; repricing goes to the back of the new queue. Cancels ahead of us are run two ways: "proportional" (spread evenly through the queue) and "none" (worst case). Data API trade times can trail the book by a few seconds, so a book drop already credited is not counted again when its trade prints within 5 s. Maker fee 0 per Polymarket's fee page; no rebate counted. Only pmdata days (every book change) are used.
+
+**Monday check of the fill model:** after `scripts/compact.py --date 2026-12-07`, run `scripts/check_queue_live.py --date 2026-12-07`. No orders are placed, so it checks the model's inputs: whether trades show up as level drops in the live book and with what lag, the share of best-level volume that leaves by cancels rather than trades, and maker probe fill rates on the live book with ms trades vs Data API trades. When pmdata releases Dec 7 (about Dec 28), rerun with `--pmdata` to compare probes on pmdata's book for the same day.
+
 ### Historical data available
 Data
 Source
