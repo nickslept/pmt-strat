@@ -1,0 +1,10 @@
+# Reports
+
+Current (pmdata books only, Sep 22 to Nov 13, 2026; Nick, Dec 6):
+- `2026-12-06_pmdata_only_run/`: taker strategy, walk-forward 10/20/30-day windows, 1c target.
+- `2026-12-06_oracle_sweep_pmdata_only.md`: taker rules with perfect foresight, targets 1-3c x stops 3-10c.
+- `2026-12-06_maker_run/`: maker (resting order) strategy, queue-based fills, both cancel rules.
+- `2026-12-06_combined_run/`: taker vs maker vs combined at targets 0.25c, 0.5c and 1c, with peak capital.
+
+Superseded (included Predexon snapshot days, which have since been removed):
+`2026-12-06_first_run/`, `2026-12-06_pmdata_run/`, `2026-12-06_target1c_run/`, `2026-12-06_oracle_sweep.md`.
