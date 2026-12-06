@@ -136,8 +136,7 @@ def df_to_md(df: pl.DataFrame) -> str:
 
     rows = ["| " + " | ".join(df.columns) + " |", "|" + "---|" * len(df.columns)]
     rows += ["| " + " | ".join(cell(v) for v in r) + " |" for r in df.iter_rows()]
-    return "
-".join(rows)
+    return "\n".join(rows)
 
 
 def write_report(
@@ -171,7 +170,7 @@ def write_report(
     L.append("Books exist only when someone trades, so a decision can rest on a book that is hours old.\n")
     L.append(metrics_table(age_cols) + "\n")
     L.append("## Labels (all days)\n")
-    L.append("```\n" + str(ls) + "\n```\n")
+    L.append(df_to_md(ls) + "\n")
     L.append("## Model, per window\n")
     for (w, folds, test_days), (_, pm) in zip(fold_sections, pred_sections, strict=True):
         L.append(
