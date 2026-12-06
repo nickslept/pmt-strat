@@ -5,6 +5,7 @@ Current (pmdata books only, Sep 22 to Nov 13, 2026; Nick, Dec 6):
 - `2026-12-06_oracle_sweep_pmdata_only.md`: taker rules with perfect foresight, targets 1-3c x stops 3-10c.
 - `2026-12-06_maker_run/`: maker (resting order) strategy, queue-based fills, both cancel rules.
 - `2026-12-06_combined_run/`: taker vs maker vs combined at targets 0.25c, 0.5c and 1c, with peak capital.
+- `2026-12-06_move_run/`: midpoint-move regression (15/30/60-minute horizons), fit statistics, backtests and perfect-foresight bound (`scripts/run_move.py`).
 - `2026-12-06_threshold_sweep/`: taker entry thresholds 0.05 to 0.60 with fixed size (Kelly off), and a ranking check.
 
 Superseded (included Predexon snapshot days, which have since been removed):
