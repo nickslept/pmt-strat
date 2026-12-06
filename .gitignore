@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# pmedge data (raw recordings, parquet, run outputs)
+/data/

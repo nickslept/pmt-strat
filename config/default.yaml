@@ -1,0 +1,65 @@
+# Every tunable setting. Times are US/Eastern wall-clock; code works in UTC ns.
+# Deadline build (Tue Dec 8): 1-minute decision grid on Predexon trade-triggered books.
+
+market:
+  name: "AI bubble burst by June 30, 2027?"
+  condition_id: "0x4e6916e7df7f81a6ffe55e512bc97942280f451ff133561f900f404177c52d89"
+  yes_token: "54930692724987225021792924039023958542270805785463374293701614625470107640058"
+  no_token: "71936550841475053029940117015615180678146539642252616248912784448487992809353"
+  opened: "2026-09-22"
+
+data:
+  root: "data"
+  history_start: "2026-09-22"
+  history_end: "2026-12-07"
+
+symbols: [NVDA, SOXX, TSM, ASML, AVGO, ANET, SMCI, ANT, MSFT, GOOGL, AMZN, META, ORCL, AMD, MU, SMH, QQQ, SPY]
+named_stocks: [NVDA, TSM, ASML, AVGO, ANET, SMCI, ANT]
+
+# Drop from the all-time-high close that counts toward resolution.
+thresholds:
+  NVDA: 0.50
+  SOXX: 0.40
+  TSM: 0.50
+  ASML: 0.50
+  AVGO: 0.50
+  ANET: 0.50
+  SMCI: 0.50
+
+grid:
+  snapshot_interval_s: 60        # full plan: 5; deadline build: 1 minute
+  stale_book_s: 30               # live recorder: seconds without update before untrusted
+  old_book_report_s: 900         # report splits decisions on books older than 15 min
+
+session:
+  session_start: "09:30"
+  last_entry: "15:30"
+  exit_time: "15:50"
+  # On early-close days (13:00 close) last_entry and exit_time keep the same
+  # distance before the close: 12:30 and 12:50.
+
+trading:
+  profit_per_share: 0.03
+  stop_distance: 0.06
+  entry_threshold: 0.60
+  kelly_fraction: 0.25
+  max_position_per_side: 400
+  fill_fraction: 1.0
+  latency_ms: 500
+  fee_rate: 0.04
+  min_order_shares: 5
+  bankroll: 1000.0
+
+model:
+  train_window_days: 20
+  window_mode: rolling
+  window_sweep: [10, 20, 30]
+  calib_days: 2
+  test_days: 1
+  xgb:
+    max_depth: 3
+    n_estimators: 200
+    learning_rate: 0.05
+    subsample: 0.8
+    colsample_bytree: 0.8
+    min_child_weight: 5
