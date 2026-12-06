@@ -181,6 +181,13 @@ def write_report(
     )
     L.append("Books exist only when someone trades, so a decision can rest on a book that is hours old.\n")
     L.append(metrics_table(age_cols) + "\n")
+    L.append(
+        "The oracle sets p_cal to the true label (1 or 0) and runs the same trading rules. Labels describe buying at "
+        "the untouched best ask, while the backtest's own buys deplete that ask until the book next updates, so later "
+        "oracle lots fill at worse prices than their label assumed and can still stop out. Take-profit sales also walk "
+        "the bid book, so large lots can exit below the target. It is an upper bound on what these rules can earn from "
+        "a perfect signal, not a guaranteed profit.\n"
+    )
     L.append("## Labels (all days)\n")
     L.append(df_to_md(ls) + "\n")
     L.append("## Model, per window\n")
@@ -191,7 +198,7 @@ def write_report(
         L.append(folds_summary(folds) + "\n")
         for o, m in pm.items():
             L.append(
-                f"- buy {o}: Brier {m['brier']:.4f} (base rate {m['brier_base_rate']:.4f}); "
+                f"- buy {o}: Brier {m['brier']:.4f} (base rate {m['brier_base_rate']:.4f}), pooled AUC {_auc_s(m)}; "
                 f"{m['n_above_threshold']} minutes at p_cal >= {cfg.trading.entry_threshold}, precision there "
                 f"{'n/a' if m['precision_at_threshold'] != m['precision_at_threshold'] else f'{100 * m["precision_at_threshold"]:.1f}%'}"
             )
