@@ -49,11 +49,17 @@ def size_lot(
     ask_cap: float,
     position_room: float,
     min_order: float,
+    fixed_shares: float | None = None,
 ) -> Size:
     win = profit_per_share
     loss = loss_per_share(entry_px, stop_px, rate)
     f = kelly_f(p, win, loss)
     ev = p * win - (1.0 - p) * loss
+    if fixed_shares is not None:
+        shares = float(min(fixed_shares, ask_cap, max(position_room, 0.0)))
+        if shares < min_order:
+            return Size(f, win, loss, ev, 0.0, 0.0, "min_order", "min_order")
+        return Size(f, win, loss, ev, float(fixed_shares), shares, "fixed", None)
     if f <= 0 or ev <= 0 or equity <= 0:
         return Size(f, win, loss, ev, 0.0, 0.0, None, "no_edge")
     kelly_shares = float(math.floor(kelly_fraction * f * equity / loss + EPS))

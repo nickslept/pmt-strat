@@ -123,6 +123,7 @@ def _decide(t, outcome, p, replay, ledger, port, cfg, lat_ns, max_book_age_s) ->
         ask_cap=q.available,
         position_room=room,
         min_order=tr.min_order_shares,
+        fixed_shares=tr.fixed_shares,
     )
     row.update(kelly_f=sz.f_star, kelly_shares=sz.kelly_shares, position_room=room, cap_bound=sz.cap_bound)
     if sz.reason is not None:

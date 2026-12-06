@@ -51,6 +51,7 @@ trading:
   fee_rate: 0.04
   min_order_shares: 5
   bankroll: 1000.0
+  fixed_shares: null            # null = Kelly sizing; a number = fixed shares per entry (threshold sweeps only)
 
 model:
   train_window_days: 20

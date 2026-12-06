@@ -60,6 +60,9 @@ class TradingCfg(_Strict):
     fee_rate: float = 0.04
     min_order_shares: int = 5
     bankroll: float = 1000.0
+    # None = fractional Kelly sizing (default). A number = buy this many shares whenever p >= entry_threshold,
+    # ignoring Kelly's edge test (threshold sweeps only; still capped by ask size and max position).
+    fixed_shares: int | None = None
 
     @field_validator("fill_fraction", "kelly_fraction")
     @classmethod
