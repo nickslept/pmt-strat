@@ -140,12 +140,13 @@ def write_report(run, cfg, a, days, test_days, df, pred_info) -> None:
     L.append(
         "- **Taker only**: buy at the ask when the taker model says so; sell into the bids once the bid clears entry "
         "+ both taker fees + the target.\n"
-        "- **Maker only**: rest a bid at the best bid; once filled, rest a sell 1 tick (1c) higher, no fee.\n"
+        "- **Maker only**: rest a bid at the best bid; once filled, rest a sell at entry + the target, rounded up to "
+        f"the {100 * cfg.market.tick_size:g}c tick, no fee.\n"
         "- **Combined**: each minute and side, take whichever is tradable with the larger Kelly fraction; a taker "
         "buy cancels the resting bid. Both kinds share the 6c stop and the closing exit.\n"
-        "- **Tick size**: every book price in this market is on a 1c grid, so a resting sell cannot sit less than 1c "
-        "above entry. Targets under 1c change only the taker side (its exit needs fewer ticks after fees); the maker "
-        "side is the same for every target here.\n"
+        f"- **Tick size**: {100 * cfg.market.tick_size:g}c. With a 1c tick a resting sell cannot sit less than 1c "
+        "above entry, so targets under 1c change only the taker side; with a finer tick the maker exit follows the "
+        "target too (the maker entry labels stay the ones built at 1c).\n"
         "- **Peak capital**: the most money tied up in open positions at any moment (entry price x shares). Return on "
         "peak = net P&L / peak capital. P&L per $ = net P&L / everything bought.\n"
     )

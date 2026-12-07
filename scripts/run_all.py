@@ -157,7 +157,7 @@ def write_report(
     t = cfg.trading
     ls = label_summary(labels)
     L = []
-    L.append("# pmedge backtest report: Polymarket AI-bubble market (June 30, 2027)\n")
+    L.append(f"# pmedge backtest report: {cfg.market.name}\n")
     L.append(
         f"Generated {datetime.now():%Y-%m-%d %H:%M} local. Data {days[0]} to {days[-1]} ({len(days)} trading days). "
         "Polymarket books: pmdata.dev (every book change; pmdata days only). Stocks: Alpaca IEX midpoint each minute. "
