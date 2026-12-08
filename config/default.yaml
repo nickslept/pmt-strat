@@ -1,5 +1,6 @@
 # Every tunable setting. Times are US/Eastern wall-clock; code works in UTC ns.
-# Deadline build (Tue Dec 8): 1-minute decision grid on Predexon trade-triggered books.
+# Deadline build (Tue Dec 8): 1-minute decision grid. Order book history: pmdata.dev (every change, Yes
+# book; the No book is its mirror). pmdata only (Nick, Dec 6): a day is used once pmdata releases it (21 days later).
 
 market:
   name: "AI bubble burst by June 30, 2027?"
@@ -7,6 +8,8 @@ market:
   yes_token: "54930692724987225021792924039023958542270805785463374293701614625470107640058"
   no_token: "71936550841475053029940117015615180678146539642252616248912784448487992809353"
   opened: "2026-09-22"
+  pmdata_slug: "ai-bubble-burst-by-june-30-2027"
+  tick_size: 0.01               # price grid of this market's book
 
 data:
   root: "data"
@@ -39,7 +42,7 @@ session:
   # distance before the close: 12:30 and 12:50.
 
 trading:
-  profit_per_share: 0.03
+  profit_per_share: 0.01        # Nick, Dec 6: 1 cent a share after fees (was 0.03)
   stop_distance: 0.06
   entry_threshold: 0.60
   kelly_fraction: 0.25
@@ -49,6 +52,7 @@ trading:
   fee_rate: 0.04
   min_order_shares: 5
   bankroll: 1000.0
+  fixed_shares: null            # null = Kelly sizing; a number = fixed shares per entry (threshold sweeps only)
 
 model:
   train_window_days: 20

@@ -10,8 +10,8 @@ import numpy as np
 import polars as pl
 import pytest
 
-from pmedge.data import alpaca_hist, pm_trades, predexon
-from pmedge.schemas import ALPACA_DAILY, ALPACA_MID_1M, PM_BOOK_EVENTS, PM_TRADES, conform
+from pmedge.data import alpaca_hist, http, pm_trades
+from pmedge.schemas import ALPACA_DAILY, ALPACA_MID_1M, PM_TRADES, conform
 from pmedge.timeutil import MIN_NS, NS, et_date, et_ns
 
 YES = "54930692724987225021792924039023958542270805785463374293701614625470107640058"
@@ -19,31 +19,6 @@ NO = "71936550841475053029940117015615180678146539642252616248912784448487992809
 COND = "0x4e6916e7df7f81a6ffe55e512bc97942280f451ff133561f900f404177c52d89"
 
 # Recorded shapes (trimmed, wallet/user fields removed).
-PREDEXON_PAGE = {
-    "snapshots": [
-        {
-            "asks": [{"size": 2066.8, "price": 0.99}, {"size": 120.0, "price": 0.47}],
-            "bids": [{"size": 1109574.67, "price": 0.01}, {"size": 50.0, "price": 0.45}],
-            "hash": "2a1be064652801635afc3e0f7ed2fd6b799f9396",
-            "assetId": YES,
-            "timestamp": 1795185330974,
-            "tickSize": "0.010000000",
-            "indexedAt": 1795185331069,
-            "market": COND,
-        },
-        {
-            "asks": [{"size": 10.0, "price": 0.48}],
-            "bids": [],
-            "hash": "edff72ad084559788e640e3b0e5b8fb421cbac84",
-            "assetId": YES,
-            "timestamp": 1795187614945,
-            "tickSize": "0.010000000",
-            "indexedAt": 1795187664698,
-            "market": COND,
-        },
-    ],
-    "pagination": {"limit": 200, "count": 2, "pagination_key": None, "has_more": False},
-}
 
 PM_TRADES_PAGE = {
     "data": [
@@ -140,67 +115,14 @@ class FakeClient:
         return self.responses.pop(0)
 
 
-# ---------------------------------------------------------------- Predexon
+# ---------------------------------------------------------------- HTTP helper
 
 
-def test_predexon_snapshot_rows():
-    df = predexon.snapshots_to_rows(PREDEXON_PAGE["snapshots"], "yes")
-    conform(df.to_arrow(), PM_BOOK_EVENTS)
-    assert len(df) == 5
-    assert set(df["event"]) == {"snapshot"}
-    first = df.filter(pl.col("ts_exch") == 1795185330974 * 1_000_000)
-    assert len(first) == 4
-    assert (first["ts_recv"] == first["ts_exch"]).all()
-    assert sorted(first.filter(pl.col("side") == "bid")["price"]) == [0.01, 0.45]
-    assert first.filter(pl.col("side") == "ask")["size"].sum() == pytest.approx(2186.8)
-
-
-def test_predexon_pagination_and_retry():
-    page1 = {
-        **PREDEXON_PAGE,
-        "pagination": {"limit": 1, "count": 1, "pagination_key": "k1", "has_more": True},
-    }
-    page2 = {
-        "snapshots": [],
-        "pagination": {"limit": 1, "count": 0, "pagination_key": None, "has_more": False},
-    }
-    client = FakeClient(
-        [FakeResp(429, headers={"retry-after": "0"}), FakeResp(200, page1), FakeResp(200, page2)]
-    )
+def test_get_json_retries_on_429():
+    client = FakeClient([FakeResp(429, headers={"retry-after": "0"}), FakeResp(200, {"ok": 1})])
     sleeps = []
-    orig = predexon.get_json
-
-    def gj(c, url, params, limiter=None, headers=None, **kw):
-        return orig(c, url, params, limiter, headers, sleep=sleeps.append)
-
-    predexon.get_json, saved = gj, predexon.get_json
-    try:
-        snaps = predexon.fetch_token_range(client, "KEY", YES, 0, 1)
-    finally:
-        predexon.get_json = saved
-    assert len(snaps) == 2
-    assert len(sleeps) == 1
-    assert client.calls[-1][1]["pagination_key"] == "k1"
-    assert client.calls[0][2] == {"x-api-key": "KEY"}
-
-
-def test_predexon_day_cache(tmp_path: Path):
-    d = date(2026, 11, 20)
-    client = FakeClient([FakeResp(200, PREDEXON_PAGE)])
-    a = predexon.load_day_snapshots(client, "KEY", YES, "yes", d, tmp_path)
-    b = predexon.load_day_snapshots(FakeClient([]), "KEY", YES, "yes", d, tmp_path)  # from cache, no calls
-    assert a == b and (tmp_path / "2026-11-20" / "yes.json").exists()
-    s, e = client.calls[0][1]["start_time"], client.calls[0][1]["end_time"]
-    assert s == et_ns(d, "00:00") // 1_000_000 and e == et_ns(date(2026, 11, 21), "00:00") // 1_000_000 - 1
-
-
-def test_et_day_bounds_dst():
-    # Nov 1, 2026 is the fall-back day: 25 hours long in ET.
-    s, e = predexon.et_day_bounds_ms(date(2026, 11, 1))
-    assert (e + 1 - s) == 25 * 3600 * 1000
-    s, e = predexon.et_day_bounds_ms(date(2026, 11, 2))
-    assert (e + 1 - s) == 24 * 3600 * 1000
-    assert s == 1793595600000  # 2026-11-02 00:00 EST = 05:00 UTC
+    assert http.get_json(client, "https://x", {"a": 1}, sleep=sleeps.append) == {"ok": 1}
+    assert len(sleeps) == 1 and len(client.calls) == 2
 
 
 # ---------------------------------------------------------------- Polymarket trades

@@ -23,6 +23,8 @@ class MarketCfg(_Strict):
     yes_token: str
     no_token: str
     opened: str
+    pmdata_slug: str = "ai-bubble-burst-by-june-30-2027"
+    tick_size: float = 0.01
 
 
 class DataCfg(_Strict):
@@ -59,6 +61,9 @@ class TradingCfg(_Strict):
     fee_rate: float = 0.04
     min_order_shares: int = 5
     bankroll: float = 1000.0
+    # None = fractional Kelly sizing (default). A number = buy this many shares whenever p >= entry_threshold,
+    # ignoring Kelly's edge test (threshold sweeps only; still capped by ask size and max position).
+    fixed_shares: int | None = None
 
     @field_validator("fill_fraction", "kelly_fraction")
     @classmethod

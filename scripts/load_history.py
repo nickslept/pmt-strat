@@ -1,9 +1,9 @@
-"""Load historical data into data/: Predexon books, Polymarket trades, Alpaca IEX minute mids, daily bars.
+"""Load historical data into data/: Polymarket trades, Alpaca IEX minute mids, daily bars.
+(Order books come from pmdata.dev: scripts/load_pmdata.py.)
 
-    uv run python scripts/load_history.py --start 2026-09-22 --end 2026-12-04 [--only predexon,trades,alpaca,daily]
+    uv run python scripts/load_history.py --start 2026-09-22 --end 2026-12-04 [--only trades,alpaca,daily]
 
-Idempotent and resumable: Predexon raw responses are cached under data/raw/predexon/<date>/; Alpaca minute
-files that already exist are skipped (use --force to rebuild); trades and daily bars are cheap and refetched.
+Idempotent and resumable: Alpaca minute files that already exist are skipped (use --force to rebuild); trades and daily bars are cheap and refetched.
 """
 
 from __future__ import annotations
@@ -20,12 +20,13 @@ import httpx
 import polars as pl
 
 from pmedge.config import load_settings, secret
-from pmedge.data import alpaca_hist, pm_trades, predexon
+from pmedge.data import alpaca_hist, pm_trades
+from pmedge.data.http import RateLimiter
 from pmedge.store.io import reference_path, table_path, write_day
 from pmedge.timeutil import NS, now_ns, parse_date, session_times, trading_days
 
 log = logging.getLogger("load_history")
-STEPS = ("daily", "trades", "predexon", "alpaca")
+STEPS = ("daily", "trades", "alpaca")
 DAILY_START = date(2015, 1, 1)
 
 
@@ -33,26 +34,9 @@ def calendar_days(start: date, end: date) -> list[date]:
     return [start + timedelta(days=i) for i in range((end - start).days + 1)]
 
 
-def load_predexon(cfg, root: Path, start: date, end: date) -> None:
-    key = secret("PREDEXON_API_KEY")
-    limiter = predexon.RateLimiter(1.1)
-    tokens = {"yes": cfg.market.yes_token, "no": cfg.market.no_token}
-    raw = root / "raw" / "predexon"
-    total_rows = total_snaps = 0
-    with httpx.Client(timeout=60) as client:
-        for d in calendar_days(start, end):
-            df = predexon.book_events_for_day(client, key, tokens, d, raw, limiter)
-            write_day(root, "pm_book_events", d, df)
-            n_snaps = df.select(["ts_exch", "outcome"]).unique().height if len(df) else 0
-            total_rows += len(df)
-            total_snaps += n_snaps
-            log.info("predexon %s: %d snapshots (yes+no), %d level rows", d, n_snaps, len(df))
-    log.info("predexon done: %d snapshots, %d rows", total_snaps, total_rows)
-
-
 def load_trades(cfg, root: Path, start: date, end: date) -> None:
     with httpx.Client(timeout=60) as client:
-        recs = pm_trades.fetch_trades(client, cfg.market.condition_id, predexon.RateLimiter(0.5))
+        recs = pm_trades.fetch_trades(client, cfg.market.condition_id, RateLimiter(0.5))
     pm_trades.save_raw(recs, root / "raw" / "pm_trades", f"trades_{date.today().isoformat()}")
     df = pm_trades.parse_trades(recs, cfg.market.yes_token, cfg.market.no_token)
     by_day = pm_trades.split_by_date(df)
@@ -152,8 +136,6 @@ def main(argv: list[str] | None = None) -> int:
             load_daily(cfg, root, end)
         elif step == "trades":
             load_trades(cfg, root, start, end)
-        elif step == "predexon":
-            load_predexon(cfg, root, start, end)
         elif step == "alpaca":
             load_alpaca(cfg, root, start, end, a.force, a.workers)
         log.info("step %s took %.0fs", step, time.time() - ts)

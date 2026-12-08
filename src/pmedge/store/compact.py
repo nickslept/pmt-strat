@@ -255,7 +255,7 @@ def _levels(bids, asks) -> tuple[tuple, tuple]:
 
 def check_rest(book: pl.DataFrame, rest: pl.DataFrame, gaps: pl.DataFrame, hash_ts: dict) -> dict:
     """Compare the replayed stream book with every REST snapshot."""
-    replay = BookReplay(book, gaps)
+    replay = BookReplay(book, gaps, depth=None)
     res = {"n": 0, "hash_matched": 0, "hash_equal": 0, "time_compared": 0, "time_equal": 0,
            "top_equal": 0, "no_stream_book": 0, "mismatches": []}  # fmt: skip
     if not len(rest):
@@ -314,7 +314,7 @@ def check_rest(book: pl.DataFrame, rest: pl.DataFrame, gaps: pl.DataFrame, hash_
 
 
 def check_bba(book: pl.DataFrame, gaps: pl.DataFrame, bba: list) -> dict:
-    replay = BookReplay(book, gaps)
+    replay = BookReplay(book, gaps, depth=None)
     n = ok = 0
     for ts, o, bb, ba in bba:
         if bb is None and ba is None:

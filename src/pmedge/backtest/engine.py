@@ -27,7 +27,7 @@ from pmedge.backtest.exit import check_lot_exits, eod_exit
 from pmedge.backtest.fills import BookLedger
 from pmedge.backtest.lots import Portfolio
 from pmedge.backtest.sizing import size_lot
-from pmedge.fees import target_bid
+from pmedge.fees import target_bid, to_tick
 from pmedge.schemas import EQUITY_DAILY, PREDICTIONS, TRADE_LOG
 from pmedge.store.book import BookReplay
 from pmedge.timeutil import NS, et_date, is_trading_day, minute_grid, session_from_cfg
@@ -106,11 +106,12 @@ def _decide(t, outcome, p, replay, ledger, port, cfg, lat_ns, max_book_age_s) ->
         row["skip_reason"] = "no_ask"
         return row
     row.update(best_ask=q.price, ask_shown=q.raw_size, ask_cap_shares=q.available)
-    target = target_bid(q.price, tr.profit_per_share, tr.fee_rate)
+    tick = cfg.market.tick_size
+    target = target_bid(q.price, tr.profit_per_share, tr.fee_rate, tick)
     if not np.isfinite(target):
         row["skip_reason"] = "no_target"
         return row
-    stop = max(round(q.price - tr.stop_distance, 2), 0.0)
+    stop = max(to_tick(q.price - tr.stop_distance, tick), 0.0)
     room = max(tr.max_position_per_side - port.held(outcome), 0.0)
     sz = size_lot(
         p,
@@ -123,6 +124,7 @@ def _decide(t, outcome, p, replay, ledger, port, cfg, lat_ns, max_book_age_s) ->
         ask_cap=q.available,
         position_room=room,
         min_order=tr.min_order_shares,
+        fixed_shares=tr.fixed_shares,
     )
     row.update(kelly_f=sz.f_star, kelly_shares=sz.kelly_shares, position_room=room, cap_bound=sz.cap_bound)
     if sz.reason is not None:

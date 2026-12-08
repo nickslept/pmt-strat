@@ -224,3 +224,4 @@ __marimo__/
 
 # pmedge data (raw recordings, parquet, run outputs)
 /data/
+/data_dec/

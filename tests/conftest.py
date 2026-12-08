@@ -24,7 +24,8 @@ def _no_network(monkeypatch):
 @pytest.fixture
 def cfg():
     s = load_settings()
-    return s.with_overrides(**{"data.root": str(FIXTURE_ROOT)})
+    # tests were written against the original 3-cent target
+    return s.with_overrides(**{"data.root": str(FIXTURE_ROOT), "trading.profit_per_share": 0.03})
 
 
 @pytest.fixture

@@ -9,15 +9,16 @@ Exits are judged on the bid (a taker sells into the bid), entries on the ask.
 
 from __future__ import annotations
 
+import functools
 from datetime import date
 from pathlib import Path
 
 import polars as pl
 
-from pmedge.fees import target_bid
+from pmedge.fees import target_bid, to_tick
 from pmedge.schemas import LABELS
 from pmedge.store.book import BookReplay
-from pmedge.store.io import read_days, write_day
+from pmedge.store.io import read_days, table_path, write_day
 from pmedge.timeutil import NS, minute_grid, prev_trading_day, session_from_cfg
 
 OUTCOMES = ("yes", "no")
@@ -34,8 +35,18 @@ def replay_days(day: date) -> list[date]:
     return [date.fromordinal(o) for o in range(start.toordinal(), day.toordinal() + 1)]
 
 
-def load_replay(root: Path, day: date) -> BookReplay:
+@functools.lru_cache(maxsize=64)
+def _cached_replay(root: str, day: date, stamp: tuple) -> BookReplay:
     return BookReplay.from_days(Path(root), replay_days(day))
+
+
+def load_replay(root: Path, day: date) -> BookReplay:
+    """Cached per (root, day); the cache key includes the input files' mtimes, so rewritten data is reloaded."""
+    stamp = tuple(
+        p.stat().st_mtime_ns if (p := table_path(Path(root), "pm_book_events", d)).exists() else 0
+        for d in replay_days(day)
+    )
+    return _cached_replay(str(root), day, stamp)
 
 
 def _empty() -> pl.DataFrame:
@@ -57,8 +68,8 @@ def label_day(replay: BookReplay, cfg, day: date) -> pl.DataFrame:
             if book is None or book.best_ask is None:
                 continue
             entry_px = float(book.best_ask)
-            tgt = target_bid(entry_px, tr.profit_per_share, tr.fee_rate)
-            stop = round(entry_px - tr.stop_distance, 2)
+            tgt = target_bid(entry_px, tr.profit_per_share, tr.fee_rate, cfg.market.tick_size)
+            stop = to_tick(entry_px - tr.stop_distance, cfg.market.tick_size)
 
             label, exit_ts, reason = 0, sess.exit_ns, CUTOFF
             for upd in replay.iter_updates(outcome, after=t_fill, until=sess.exit_ns):

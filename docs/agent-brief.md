@@ -19,7 +19,7 @@ Hard rules
   there (a new config key, a schema column, a dependency), put the exact proposed diff in your final report
   and work around it locally (e.g. a module-level default) in the meantime.
 - Only create/edit the files listed as yours. Other agents are working in the same folder at the same time.
-- Secrets (ALPACA_API_KEY, ALPACA_SECRET_KEY, PREDEXON_API_KEY) come from `.env` via `pmedge.config.secret()`.
+- Secrets (ALPACA_API_KEY, ALPACA_SECRET_KEY, PMDATA_API_KEY) come from `.env` via `pmedge.config.secret()`.
   Never print, log, echo or commit them; never `cat .env`.
 - No orders, no Polymarket trading credentials, ever.
 - Timestamps: UTC nanoseconds int64 inside code; ET only at edges. Use zoneinfo via timeutil.
