@@ -64,10 +64,16 @@ def to_tick(px: float, tick: float) -> float:
 def round_trip_cost(book, rate: float) -> float | None:
     if book is None or book.best_ask is None or book.best_bid is None:
         return None
-    return (book.best_ask - book.best_bid) + fee_per_share(book.best_ask, rate) + fee_per_share(book.best_bid, rate)
+    return (
+        (book.best_ask - book.best_bid)
+        + fee_per_share(book.best_ask, rate)
+        + fee_per_share(book.best_bid, rate)
+    )
 
 
-def _sell_due(port: Portfolio, ledger: BookLedger, replay: BookReplay, ts: int, rate: float, due: dict) -> None:
+def _sell_due(
+    port: Portfolio, ledger: BookLedger, replay: BookReplay, ts: int, rate: float, due: dict
+) -> None:
     """Sell every lot whose horizon has passed, oldest first, into the book in force at ts."""
     for o in OUTCOMES:
         lots = [lot for lot in port.lots(o) if due.get(lot.lot_id, 1 << 62) <= ts]
@@ -81,7 +87,9 @@ def _sell_due(port: Portfolio, ledger: BookLedger, replay: BookReplay, ts: int, 
             port.close_sold(lot, fills, ts, "horizon")
 
 
-def run_move_day(cfg, day: date, replay: BookReplay, preds: dict[int, float], port: Portfolio, rule: MoveRule):
+def run_move_day(
+    cfg, day: date, replay: BookReplay, preds: dict[int, float], port: Portfolio, rule: MoveRule
+):
     sess = session_from_cfg(day, cfg)
     tr = cfg.trading
     rate = tr.fee_rate
@@ -95,7 +103,10 @@ def run_move_day(cfg, day: date, replay: BookReplay, preds: dict[int, float], po
     events: list[tuple[int, int, object]] = []
     for o in OUTCOMES:
         events += [(u, 0, o) for u in replay.update_times(o) if sess.open_ns < u <= sess.exit_ns]
-    events += [(t + lat_ns, 2, t) for t in minute_grid(sess.open_ns, sess.last_entry_ns, cfg.grid.snapshot_interval_s)]
+    events += [
+        (t + lat_ns, 2, t)
+        for t in minute_grid(sess.open_ns, sess.last_entry_ns, cfg.grid.snapshot_interval_s)
+    ]
     events.sort(key=lambda e: (e[0], e[1]))
 
     decisions = []
@@ -120,7 +131,15 @@ def run_move_day(cfg, day: date, replay: BookReplay, preds: dict[int, float], po
             continue
         t = payload
         pred = preds.get(t)
-        row = {"ts": t, "pred": pred, "action": "skip", "outcome": None, "edge": None, "cost": None, "shares": 0.0}
+        row = {
+            "ts": t,
+            "pred": pred,
+            "action": "skip",
+            "outcome": None,
+            "edge": None,
+            "cost": None,
+            "shares": 0.0,
+        }
         if pred is None or not np.isfinite(pred):
             row["action"] = "no_prediction"
             decisions.append(row)
@@ -206,7 +225,9 @@ def run_move_backtest(
         dd, eq = run_move_day(cfg, d, rp, preds, port, rule)
         dec += dd
         eq_rows.append(eq)
-    tl = pl.from_arrow(pa.Table.from_pylist(port.rows, schema=TRADE_LOG)).sort("lot_id", "exit_ts", maintain_order=True)
+    tl = pl.from_arrow(pa.Table.from_pylist(port.rows, schema=TRADE_LOG)).sort(
+        "lot_id", "exit_ts", maintain_order=True
+    )
     equity = pl.from_arrow(pa.Table.from_pylist(eq_rows, schema=EQUITY_DAILY))
     decisions = pl.DataFrame(
         dec,
@@ -222,4 +243,3 @@ def run_move_backtest(
         orient="row",
     )
     return MoveResult(tl, equity, decisions)
-

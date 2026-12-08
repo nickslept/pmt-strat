@@ -36,7 +36,9 @@ def bt_row(cfg, res, label: str) -> dict:
     eq = res.equity_daily.sort("pnl", descending=True)
     top = eq.filter(pl.col("pnl") > 0).head(2) if len(eq) else eq
     top2 = float(top["pnl"].sum()) if len(top) else 0.0
-    best = ", ".join(f"{d} ${p:+.2f}" for d, p in top.select("date", "pnl").iter_rows()) if len(top) else "none"
+    best = (
+        ", ".join(f"{d} ${p:+.2f}" for d, p in top.select("date", "pnl").iter_rows()) if len(top) else "none"
+    )
     return {
         "run": label,
         "lots": m["lots"],
@@ -100,7 +102,9 @@ def main() -> None:
     cfg.dump_json(run / "config.json")
 
     # label overview: how big are moves vs the cost of a round trip
-    labs = pl.concat([pl.read_parquet(table_path(label_root, TABLE, d)) for d in days], how="vertical_relaxed")
+    labs = pl.concat(
+        [pl.read_parquet(table_path(label_root, TABLE, d)) for d in days], how="vertical_relaxed"
+    )
     overview = []
     for h in horizons:
         y = labs[f"move_{h}m"].to_numpy()
@@ -156,7 +160,11 @@ def main() -> None:
 
     pl.concat(folds_all, how="diagonal_relaxed").write_csv(run / "folds.csv")
     (run / "results.json").write_text(
-        json.dumps({"days": [str(d) for d in days], "overview": overview, "fits": fits, "backtests": bts}, indent=2, default=str)
+        json.dumps(
+            {"days": [str(d) for d in days], "overview": overview, "fits": fits, "backtests": bts},
+            indent=2,
+            default=str,
+        )
     )
     write_report(run, cfg, a, days, overview, fits, bts)
     print(f"report: {run / 'report.md'}")
@@ -196,7 +204,9 @@ def write_report(run: Path, cfg, a, days, overview, fits, bts) -> None:
         "R2 vs zero = skill over predicting no move; R2 = usual R2 around the test mean; sign hit = predicted "
         "direction right, over minutes with a nonzero move.\n"
     )
-    L.append("| Horizon | Window | Pred | Test days | Corr | Mean daily corr | Spearman | R2 vs zero | R2 | Sign hit |")
+    L.append(
+        "| Horizon | Window | Pred | Test days | Corr | Mean daily corr | Spearman | R2 vs zero | R2 | Sign hit |"
+    )
     L.append("|---|---|---|---|---|---|---|---|---|---|")
     for f in fits:
         L.append(

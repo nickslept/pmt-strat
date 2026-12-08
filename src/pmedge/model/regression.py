@@ -34,9 +34,7 @@ def load_move_dataset(feat_root: Path, label_root: Path, days: list[date], horiz
 
 
 def fit_regressor(x: np.ndarray, y: np.ndarray, params: dict, objective: str, seed: int = 0):
-    model = xgb.XGBRegressor(
-        objective=objective, tree_method="hist", random_state=seed, n_jobs=4, **params
-    )
+    model = xgb.XGBRegressor(objective=objective, tree_method="hist", random_state=seed, n_jobs=4, **params)
     model.fit(x, y)
     return model
 
@@ -119,7 +117,14 @@ def fit_stats(pred: np.ndarray, y: np.ndarray) -> dict:
     pred, y = np.asarray(pred, float), np.asarray(y, float)
     n = len(y)
     if n < 3:
-        return {"n": n, "corr": np.nan, "spearman": np.nan, "r2": np.nan, "r2_vs_zero": np.nan, "sign_hit": np.nan}
+        return {
+            "n": n,
+            "corr": np.nan,
+            "spearman": np.nan,
+            "r2": np.nan,
+            "r2_vs_zero": np.nan,
+            "sign_hit": np.nan,
+        }
     sse = float(np.sum((y - pred) ** 2))
     sst = float(np.sum((y - y.mean()) ** 2))
     s0 = float(np.sum(y**2))

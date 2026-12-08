@@ -23,10 +23,7 @@ def main() -> None:
     a = ap.parse_args()
     cfg = load_settings(a.config)
     root = cfg.data.root_path
-    days = sorted(
-        set(available_days(root, "pm_book_events"))
-        & set(available_days(root, "pm_trades"))
-    )
+    days = sorted(set(available_days(root, "pm_book_events")) & set(available_days(root, "pm_trades")))
     days = [d for d in days if is_trading_day(d)]
     for credit in a.credits:
         df = pl.concat([build_maker_labels(cfg, d, root, credit) for d in days])

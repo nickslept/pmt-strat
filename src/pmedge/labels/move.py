@@ -34,7 +34,9 @@ def yes_mid(book: Book | None) -> float:
 
 def move_label_day(replay: BookReplay, cfg, day: date, horizons=HORIZONS) -> pl.DataFrame:
     sess = session_from_cfg(day, cfg)
-    grid = np.array(minute_grid(sess.open_ns, sess.last_entry_ns, cfg.grid.snapshot_interval_s), dtype=np.int64)
+    grid = np.array(
+        minute_grid(sess.open_ns, sess.last_entry_ns, cfg.grid.snapshot_interval_s), dtype=np.int64
+    )
     mid0 = np.array([yes_mid(replay.at(int(t), "yes")) for t in grid])
     out = {"ts": grid, "mid": mid0}
     for h in horizons:
